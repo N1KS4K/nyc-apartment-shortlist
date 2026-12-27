@@ -32,6 +32,11 @@
   .seg button + button { margin-left:-1px; }
   .seg button.on { background:#e8f1fd; border-color:var(--blue); color:var(--blue); font-weight:600; z-index:1; }
   .seg button:disabled { background:#f2f4f7; color:#98a2b3; cursor:default; }
+  .beds { display:flex; align-items:center; gap:8px; font-size:13.5px; }
+  .beds .seg button { flex:none; min-width:58px; min-height:40px; padding:7px 10px; white-space:nowrap; }
+  .beds .seg small { font-size:11px; font-weight:400; color:var(--soft); }
+  .beds .seg button.on { background:var(--blue); color:#fff; }
+  .beds .seg button.on small { color:#d6e4fb; }
   .soon { font-size:12px; color:var(--soft); text-align:right; margin-top:3px; }
   .dual { position:relative; height:36px; margin-top:10px; }
   .dual .trk { position:absolute; left:14px; right:14px; top:16px; height:4px; background:#d0d5dd; border-radius:2px; }
@@ -146,14 +151,15 @@
   #ctab img { width:100%; aspect-ratio:3/2; object-fit:cover; display:block; background:#ddd; border-radius:6px; }
   #ctab .bad { color:var(--warn); }
   #ctab a { color:#1849a9; }
-  @media (max-width:700px) { header { position:static; padding:16px 14px 12px; } main { padding:14px 12px 90px; } #map { padding:12px 12px 90px; } #mcard { left:10px; right:10px; width:auto; bottom:66px; max-height:55vh; } #cview { padding:10px 8px 24px; } #cbar { font-size:13px; gap:8px; padding:8px 10px; } #ctab th { width:84px; min-width:84px; padding:6px; } #ctab td { min-width:140px; } }
+  @media (max-width:700px) { header { position:static; padding:16px 14px 12px; } .beds { flex-basis:100%; } .beds .seg { flex:1; } .beds .seg button { flex:1; min-width:0; padding:7px 4px; } main { padding:14px 12px 90px; } #map { padding:12px 12px 90px; } #mcard { left:10px; right:10px; width:auto; bottom:66px; max-height:55vh; } #cview { padding:10px 8px 24px; } #cbar { font-size:13px; gap:8px; padding:8px 10px; } #ctab th { width:84px; min-width:84px; padding:6px; } #ctab td { min-width:140px; } }
 </style>
 </head>
 <body>
 <header>
   <h1>Apartments near 50 Hudson Yards</h1>
-  <div class="sub">Every 2 to 3 bedroom for sale at $3M or less (target is $2.5M) within a 36-minute walk of 50 Hudson Yards, plus the whole West Side from the Upper West Side down to Hudson Square, and SoHo, Tribeca and Greenwich Village, ranked best to worst. <span id="stamp"></span><details style="margin-top:4px"><summary style="cursor:pointer;color:var(--ink,inherit)">How to read this page</summary><span id="wts"></span> Dark badge = photos, floor plan and building records checked. Yellow tag = scored from the listing's own words only, marked down 15% because listing text overstated windows and sun in most units checked so far. Grey = ruled out, with the reason. Walk times are estimates. Orange Block tags describe the block, not the unit. <span id="nopics"></span><span id="assume"></span></details></div>
+  <div class="sub">Every 1 to 3 bedroom for sale at $3M or less (target is $2.5M) within a 36-minute walk of 50 Hudson Yards, plus the whole West Side from the Upper West Side down to Hudson Square, and SoHo, Tribeca and Greenwich Village, ranked best to worst. <span id="stamp"></span><details style="margin-top:4px"><summary style="cursor:pointer;color:var(--ink,inherit)">How to read this page</summary><span id="wts"></span> Dark badge = photos, floor plan and building records checked. Yellow tag = scored from the listing's own words only, marked down 15% because listing text overstated windows and sun in most units checked so far. Grey = ruled out, with the reason. Walk times are estimates. Orange Block tags describe the block, not the unit. <span id="nopics"></span><span id="assume"></span></details></div>
   <div class="bar">
+    <div class="beds"><span>Bedrooms</span><div class="seg" id="beds" role="group" aria-label="Bedrooms"></div></div>
     <button class="btn" id="vw">Show map</button>
     <select id="sort">
       <option value="rank">Sort: best first</option>
@@ -165,7 +171,6 @@
     <select id="hood"><option value="">All neighborhoods</option></select>
     <select id="type"><option value="">Condo + co-op</option><option>Condo</option><option>Co-op</option></select>
     <button class="btn" id="pbtn">Price: any</button>
-    <label class="chk"><input type="checkbox" id="b3"> 3 bedrooms only</label>
     <label class="chk"><input type="checkbox" id="w36"> 36-minute walk or less</label>
     <label class="chk"><input type="checkbox" id="nb"> Hide block warnings</label>
     <label class="chk"><input type="checkbox" id="ck"> Photo-checked only</label>
@@ -402,12 +407,16 @@ function card(l) {
 const STEP = 60;
 let shown = STEP, last = '';
 const moreBtn = () => rows.length > shown ? `<button class="btn" id="moreb">Show ${Math.min(STEP, rows.length - shown)} more (${shown} of ${rows.length} showing)</button>` : '';
+// Bedrooms: any mix of 1, 2 and 3 can be on (4 or more counts as 3); none on means any. The small numbers count every apartment, not just the filtered ones.
+const beds = new Set(), bedOf = l => Math.min(+l.bd || 0, 3);
+$('beds').innerHTML = [0, 1, 2, 3].map(n => `<button data-b="${n}">${n || 'Any'} <small>· ${n ? L.filter(l => bedOf(l) === n).length : L.length}</small></button>`).join('');
+function syncBeds() { $('beds').querySelectorAll('button').forEach(b => { const n = +b.dataset.b, on = n ? beds.has(n) : !beds.size; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
 function draw() {
-  const s = $('sort').value, h = $('hood').value, t = $('type').value, b3 = $('b3').checked, w36 = $('w36').checked, nb = $('nb').checked, ck = $('ck').checked, ho = $('ho').checked, so = $('so').checked, sn = $('sn').checked;
+  const s = $('sort').value, h = $('hood').value, t = $('type').value, w36 = $('w36').checked, nb = $('nb').checked, ck = $('ck').checked, ho = $('ho').checked, so = $('so').checked, sn = $('sn').checked;
   const big = 1e12;
   const key = { walk: l => l.walk ?? big, price: l => l.p, ppsf: l => l.ppsf ?? big, size: l => -(l.sf || 0),
                 rank: l => l.cr ?? (10000 - l.cs) }[s];
-  rows = L.filter(l => (!h || l.h === h) && (!t || l.t === t) && priceOK(l) && (!b3 || l.bd >= 3) && (!w36 || (l.walk != null && l.walk <= 36)) && (!nb || !l.bad) && (!ck || l.dc) && (!ho || !l.out) && (!so || stars.has(l.code)) && (!sn || sent.has(l.code))).sort((x, y) => key(x) - key(y));
+  rows = L.filter(l => (!h || l.h === h) && (!t || l.t === t) && priceOK(l) && (!beds.size || beds.has(bedOf(l))) && (!w36 || (l.walk != null && l.walk <= 36)) && (!nb || !l.bad) && (!ck || l.dc) && (!ho || !l.out) && (!so || stars.has(l.code)) && (!sn || sent.has(l.code))).sort((x, y) => key(x) - key(y));
   $('count').textContent = rows.length + ' apartments';
   const now = rows.map(l => l.code).join();
   if (now !== last) { last = now; shown = STEP; }
@@ -515,7 +524,7 @@ function compare() {
   $('cview').hidden = false;
 }
 
-// Shared links: the picks, any custom slider settings and any price range ride after the # in the address.
+// Shared links: the picks, any custom slider settings, any price range and any bedroom choice ride after the # in the address.
 function readLink() {
   const q = new URLSearchParams(location.hash.slice(1));
   sent = new Set((q.get('p') || '').split('.').filter(c => byCode[c]));
@@ -523,10 +532,11 @@ function readLink() {
   if (w.length === KEYS.length && w.every(v => v >= 0 && v <= 10)) KEYS.forEach((k, i) => pos[k] = Math.round(w[i] * 2) / 2);
   const pr = (q.get('pr') || '').split('.');
   if (pr.length === 3 && B[pr[0]]) { price.mode = pr[0]; price.lo = +pr[1] || null; price.hi = +pr[2] || null; }
+  if (q.has('bd')) { beds.clear(); q.get('bd').split('.').map(Number).filter(n => n >= 1 && n <= 3).forEach(n => beds.add(n)); }
   $('snl').hidden = $('lgsent').hidden = $('sentnote').hidden = !sent.size;
   if (!sent.size) $('sn').checked = false;
   $('sentnote').textContent = 'This link came with ' + sent.size + (sent.size === 1 ? ' pick' : ' picks') + ', marked "Picked by the sender". Your own stars are untouched.';
-  rescore(); syncPrice(); draw();
+  rescore(); syncPrice(); syncBeds(); draw();
 }
 async function copyText(t) {
   try { await navigator.clipboard.writeText(t); return true; } catch (e) {}
@@ -537,6 +547,7 @@ async function share() {
   if (mine.length) q.push('p=' + mine.join('.'));
   if (custom) q.push('w=' + KEYS.map(k => pos[k]).join(','));
   if (price.lo != null || price.hi != null) q.push('pr=' + price.mode + '.' + (price.lo ?? '') + '.' + (price.hi ?? ''));
+  if (beds.size) q.push('bd=' + [...beds].sort().join('.'));
   $('said').hidden = false; box.hidden = true;
   if (!q.length) return $('saidt').textContent = 'Nothing to share yet: star an apartment first.';
   const link = location.href.split('#')[0] + '#' + q.join('&'), what = mine.length + (mine.length === 1 ? ' pick' : ' picks') + (custom ? ' and your "What matters most" settings' : '');
@@ -544,7 +555,8 @@ async function share() {
   $('saidt').textContent = 'Copy this link (' + what + '):'; box.hidden = false; box.value = link; box.select();
 }
 
-['sort', 'hood', 'type', 'b3', 'w36', 'nb', 'ck', 'ho', 'so', 'sn'].forEach(id => $(id).addEventListener('change', draw));
+['sort', 'hood', 'type', 'w36', 'nb', 'ck', 'ho', 'so', 'sn'].forEach(id => $(id).addEventListener('change', draw));
+$('beds').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const n = +b.dataset.b; if (!n) beds.clear(); else beds.has(n) ? beds.delete(n) : beds.add(n); syncBeds(); draw(); });
 $('vw').addEventListener('click', () => setView(view === 'map' ? 'list' : 'map'));
 $('pbtn').addEventListener('click', () => { $('pf').hidden = !$('pf').hidden; syncPrice(); });
 $('wbtn').addEventListener('click', () => { $('wp').hidden = !$('wp').hidden; rescore(); });
