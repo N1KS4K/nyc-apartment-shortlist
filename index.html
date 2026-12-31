@@ -17,6 +17,7 @@
   .bar { display:flex; gap:10px; flex-wrap:wrap; margin-top:12px; align-items:center; }
   select, label.chk, .btn { font:inherit; font-size:13.5px; padding:6px 10px; border:1px solid var(--line); border-radius:8px; background:#fff; color:var(--ink); }
   select { max-width:100%; }
+  label.chk input.yr { font:inherit; width:52px; padding:0 2px; border:0; border-bottom:1px solid var(--line); text-align:center; background:none; color:inherit; } label.chk.on { border-color:var(--blue); color:var(--blue); }
   label.chk { display:flex; gap:6px; align-items:center; cursor:pointer; }
   .btn { cursor:pointer; }
   .btn.on { background:#e8f1fd; border-color:var(--blue); }
@@ -178,6 +179,7 @@
     <select id="hood"><option value="">All neighborhoods</option></select>
     <select id="type"><option value="">Condo + co-op</option><option>Condo</option><option>Co-op</option></select>
     <button class="btn" id="pbtn">Price: any</button>
+    <label class="chk" id="yrs">Year built <input class="yr" id="ylo" inputmode="numeric" maxlength="4" placeholder="any" aria-label="Built in or after"> to <input class="yr" id="yhi" inputmode="numeric" maxlength="4" placeholder="any" aria-label="Built in or before"></label>
     <label class="chk"><input type="checkbox" id="w36"> 36-minute walk or less</label>
     <label class="chk"><input type="checkbox" id="nb"> Hide block warnings</label>
     <label class="chk"><input type="checkbox" id="ck"> Photo-checked only</label>
@@ -435,12 +437,15 @@ function syncWd() {
   $('wdn').hidden = !$('br').checked;
   $('wdn').textContent = `Bedroom direction is known for ${L.filter(l => l.bf).length} of ${L.length} apartments. Picking a direction hides the rest.`;
 }
+// Year built: counts once a full four-digit year is typed.
+const yr = id => /^\d{4}$/.test($(id).value.trim()) ? +$(id).value : null;
 function draw() {
+  const y0 = yr('ylo'), y1 = yr('yhi'); $('yrs').classList.toggle('on', !!(y0 || y1));
   const s = $('sort').value, h = $('hood').value, t = $('type').value, w36 = $('w36').checked, nb = $('nb').checked, ck = $('ck').checked, ho = $('ho').checked, so = $('so').checked, sn = $('sn').checked;
   const big = 1e12;
   const key = { walk: l => l.walk ?? big, price: l => l.p, ppsf: l => l.ppsf ?? big, size: l => -(l.sf || 0),
                 rank: l => l.cr ?? (10000 - l.cs) }[s];
-  rows = L.filter(l => (!h || l.h === h) && (!t || l.t === t) && priceOK(l) && (!beds.size || beds.has(bedOf(l))) && (!wd.size || dirsOf(l).some(d => wd.has(d))) && (!w36 || (l.walk != null && l.walk <= 36)) && (!nb || !l.bad) && (!ck || l.dc) && (!ho || !l.out) && (!so || stars.has(l.code)) && (!sn || sent.has(l.code))).sort((x, y) => key(x) - key(y));
+  rows = L.filter(l => (!h || l.h === h) && (!t || l.t === t) && priceOK(l) && (!y0 || l.year >= y0) && (!y1 || (l.year && l.year <= y1)) && (!beds.size || beds.has(bedOf(l))) && (!wd.size || dirsOf(l).some(d => wd.has(d))) && (!w36 || (l.walk != null && l.walk <= 36)) && (!nb || !l.bad) && (!ck || l.dc) && (!ho || !l.out) && (!so || stars.has(l.code)) && (!sn || sent.has(l.code))).sort((x, y) => key(x) - key(y));
   $('count').textContent = rows.length + ' apartments';
   const now = rows.map(l => l.code).join();
   if (now !== last) { last = now; shown = STEP; }
@@ -652,7 +657,7 @@ function compare() {
   $('cview').hidden = false;
 }
 
-// Shared links: the picks, any custom slider settings, any price range and any bedroom or window direction choice ride after the # in the address.
+// Shared links: the picks, any custom slider settings, any price range, any year-built range and any bedroom or window direction choice ride after the # in the address.
 function readLink() {
   const q = new URLSearchParams(location.hash.slice(1));
   sent = new Set((q.get('p') || '').split('.').filter(c => byCode[c]));
@@ -662,6 +667,7 @@ function readLink() {
   if (pr.length === 3 && B[pr[0]]) { price.mode = pr[0]; price.lo = +pr[1] || null; price.hi = +pr[2] || null; }
   if (q.has('bd')) { beds.clear(); q.get('bd').split('.').map(Number).filter(n => n >= 1 && n <= 3).forEach(n => beds.add(n)); }
   if (q.has('wd')) { const [d, b] = q.get('wd').split('.'); wd.clear(); [...d].filter(x => DIRS[x]).forEach(x => wd.add(x)); $('br').checked = b === 'b'; }
+  if (q.has('yr')) [$('ylo').value, $('yhi').value] = [...q.get('yr').split('.'), '', ''].map(v => /^\d{4}$/.test(v) ? v : '');
   $('snl').hidden = $('lgsent').hidden = $('sentnote').hidden = !sent.size;
   if (!sent.size) $('sn').checked = false;
   $('sentnote').textContent = 'This link came with ' + sent.size + (sent.size === 1 ? ' pick' : ' picks') + ', marked "Picked by the sender". Your own stars are untouched.';
@@ -678,6 +684,7 @@ async function share() {
   if (price.lo != null || price.hi != null) q.push('pr=' + price.mode + '.' + (price.lo ?? '') + '.' + (price.hi ?? ''));
   if (beds.size) q.push('bd=' + [...beds].sort().join('.'));
   if (wd.size) q.push('wd=' + [...wd].join('') + ($('br').checked ? '.b' : ''));
+  if (yr('ylo') || yr('yhi')) q.push('yr=' + (yr('ylo') || '') + '.' + (yr('yhi') || ''));
   $('said').hidden = false; box.hidden = true;
   if (!q.length) return $('saidt').textContent = 'Nothing to share yet: star an apartment first.';
   const link = location.href.split('#')[0] + '#' + q.join('&'), what = mine.length + (mine.length === 1 ? ' pick' : ' picks') + (custom ? ' and your "What matters most" settings' : '');
@@ -686,6 +693,7 @@ async function share() {
 }
 
 ['sort', 'hood', 'type', 'w36', 'nb', 'ck', 'ho', 'so', 'sn'].forEach(id => $(id).addEventListener('change', draw));
+['ylo', 'yhi'].forEach(id => $(id).addEventListener('input', draw));
 $('beds').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const n = +b.dataset.b; if (!n) beds.clear(); else beds.has(n) ? beds.delete(n) : beds.add(n); syncBeds(); draw(); });
 $('wd').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset.d; if (!d) wd.clear(); else wd.has(d) ? wd.delete(d) : wd.add(d); syncWd(); draw(); });
 $('br').addEventListener('change', () => { syncWd(); draw(); });
